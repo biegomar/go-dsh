@@ -97,7 +97,7 @@ impl Catalog {
 fn alias(model: &str) -> &str {
     match model {
         "flash" => "deepseek-flash",
-        "pro" => "deepseek-v4-pro",
+        "pro" | "v4-pro" => "deepseek-v4-pro",
         other => other,
     }
 }

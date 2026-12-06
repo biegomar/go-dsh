@@ -254,6 +254,16 @@ fn models_lists_the_catalog_of_the_web_ui() {
     assert_eq!(j["providers"].as_array().unwrap().len(), 1);
     assert_eq!(j["providers"][0]["models"][0]["efforts"], json!(["low", "xhigh"]));
     assert_eq!(j["providers"][0]["models"][0]["default"], false);
+    assert_eq!(j["failures"], json!([]), "-p must not report other providers' failures: {j}");
+
+    let out = go_dsh(home.path(), &origin).args(["models", "-p", "anthropic"]).output().unwrap();
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("openai"), "{}", String::from_utf8_lossy(&out.stdout));
+
+    let out = go_dsh(home.path(), &origin).args(["models", "--json", "-p", "openai"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let j: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(j["providers"], json!([]));
+    assert_eq!(j["failures"][0]["id"], "openai");
 
     let out = go_dsh(home.path(), &origin).args(["models", "-p", "nope"]).output().unwrap();
     assert_eq!(out.status.code(), Some(3));

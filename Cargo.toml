@@ -1,6 +1,6 @@
 [package]
 name = "go-dsh"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 rust-version = "1.80"
 description = "Agent-first CLI to run DeepSeek Harness (dsh) sessions in parallel: research batches, material gathering, live in the DSH web UI. For Windows, macOS and Linux."

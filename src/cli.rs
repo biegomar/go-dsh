@@ -1931,8 +1931,10 @@ fn cmd_doctor() -> Result<i32> {
 fn cmd_models(provider: Option<String>) -> Result<i32> {
     let catalog = models::Catalog::fetch().map_err(|e| e.hint("the model list comes from the DSH web UI: go-dsh ui start"))?;
     let shown: Vec<&models::Provider> = catalog.providers.iter().filter(|p| provider.as_deref().map_or(true, |id| p.id == id)).collect();
+    // A provider that failed to load has no models but is still a known id: show its failure.
+    let failures: Vec<&models::Failure> = catalog.failures.iter().filter(|f| provider.as_deref().map_or(true, |id| f.id == id)).collect();
     if let Some(id) = &provider {
-        if shown.is_empty() {
+        if shown.is_empty() && failures.is_empty() {
             let ids: Vec<&str> = catalog.providers.iter().map(|p| p.id.as_str()).collect();
             return Err(DshgoError::new(format!("Unknown provider \"{id}\""), 3).hint(format!("available: {}", ids.join(", "))));
         }
@@ -1952,7 +1954,7 @@ fn cmd_models(provider: Option<String>) -> Result<i32> {
                 "default": p.id == def_provider && m.id == def_model,
             })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
-        "failures": catalog.failures.iter().map(|f| json!({ "id": f.id, "name": f.name, "message": f.message })).collect::<Vec<_>>(),
+        "failures": failures.iter().map(|f| json!({ "id": f.id, "name": f.name, "message": f.message })).collect::<Vec<_>>(),
     });
     emit(data, || {
         let mut lines = Vec::new();
@@ -1970,7 +1972,7 @@ fn cmd_models(provider: Option<String>) -> Result<i32> {
                 lines.push(format!("  {mark} {}  {}  effort: {efforts}", pad(&m.id, id_w), pad(&m.name, name_w)));
             }
         }
-        for f in &catalog.failures {
+        for f in &failures {
             lines.push(String::new());
             lines.push(format!("{}: not available ({})", f.id, f.message));
         }

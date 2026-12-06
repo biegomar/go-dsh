@@ -283,12 +283,29 @@ The skill tells the agent to start a batch, wait in steps that fit its shell tim
 | `go-dsh ui [start\|stop\|login]` | open, start (`--open` also opens the browser), stop or log in to the DSH web UI |
 | `go-dsh skill install` | install or refresh the agent skill |
 | `go-dsh setup` / `go-dsh doctor` | one-time setup / environment check |
+| `go-dsh models [-p <provider>]` | providers, models and efforts the DSH web UI offers |
 | `go-dsh config [set\|unset]` | persistent settings |
 | `go-dsh guide` | the manual for agents |
 
 **References** (`<ref>`): job id, batch id, unique prefix, name, `last` (newest job), `last-batch` (newest batch).
 
-**Common options:** `-C <dir>` workspace folder · `-m flash|pro|v4-flash|vision` (or a full model id) · `--effort off|low|high|max` · `-t <duration>` time limit (`90s`, `20m`, `1h`; default 30m) · `-p <n>` parallelism · `-b auto|web|headless` backend · `-w` wait · `--max-wait <duration>`. Every command has `--help`.
+**Common options:** `-C <dir>` workspace folder · `-m flash|pro|<model>|<provider>/<model>` · `--effort <level>` (both: see [Models and providers](#models-and-providers)) · `-t <duration>` time limit (`90s`, `20m`, `1h`; default 30m) · `-p <n>` parallelism · `-b auto|web|headless` backend · `-w` wait · `--max-wait <duration>`. Every command has `--help`.
+
+### Models and providers
+
+`go-dsh models` lists every provider the DSH web UI offers (DeepSeek, plus OpenAI, Anthropic and others you enabled with an API key), their models and the efforts each model accepts. It reads the catalog from the running web UI, so start it first (`go-dsh ui start`). The model marked `*` is your default. `-p <provider>` shows one provider; `--json` gives the same data for scripts.
+
+```bash
+go-dsh models
+go-dsh models -p anthropic
+go-dsh run -m claude-sonnet-5-5 --effort high -w "Review this plan: ..."
+go-dsh run -m deepseek-account/deepseek-flash "Collect ten examples"
+```
+
+- `-m` takes `flash` (`deepseek-flash`), `pro` (`deepseek-v4-pro`), a model id, or `provider/model`. A model id that exists at one provider only selects that provider automatically. If several providers offer it, your default provider wins; otherwise go-dsh lists the `provider/model` choices.
+- `--effort` is checked against the chosen model, because the levels differ (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). Without `--effort`, your configured effort is kept only if the new model offers it.
+- Without the web UI go-dsh cannot check names: `provider/model` is passed through as written, and a plain model name stays on your default provider.
+- Headless jobs need an API key for the chosen provider.
 
 ### JSON and exit codes
 

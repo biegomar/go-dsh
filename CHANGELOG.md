@@ -11,6 +11,11 @@ Erste Version: Rust-Neuimplementierung von dsh-cli 0.1.0 (Commit `46d5ff8`).
 
 ## Unveröffentlicht
 
+- Neuer Befehl `models [-p <Anbieter>]` listet Anbieter, Modelle und Effort-Stufen aus dem Katalog der DSH-Web-UI (`--json` für Skripte).
+- `-m` akzeptiert `Anbieter/Modell` und findet den Anbieter einer Modell-ID selbst; vorher galt immer der Standard-Anbieter, Modelle anderer Anbieter ließen sich nicht anfordern.
+- `--effort` wird gegen das gewählte Modell geprüft (zusätzlich `minimal`, `medium`, `xhigh`); ohne Web-UI gilt nur die Liste aller bekannten Stufen.
+- Entfernt: die Kurznamen `v4-flash` und `vision`, die es in der DSH-Modellliste nicht gibt. `flash` und `pro` bleiben.
+
 - `ui stop [--force]` beendet die lokale DSH-Web-UI (Prozess über den Port gefunden, verweigert bei laufenden Web-Jobs).
 - `ui start --open` öffnet den Browser; `ui` und `--open` verwenden die gemerkte Token-URL, damit der Browser angemeldet ist.
 - Fehlermeldungen aus `dsh` (`reason.error.message`) werden angezeigt; leere Ergebnisse gelten als „keine Antwort“; `doctor` prüft den API-Schlüssel für Headless-Jobs.

@@ -6,6 +6,7 @@ pub mod collect;
 pub mod config;
 pub mod dsh;
 pub mod events;
+pub mod models;
 pub mod paths;
 pub mod profile;
 pub mod runner;

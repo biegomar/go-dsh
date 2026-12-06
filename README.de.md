@@ -283,12 +283,29 @@ Das Skill weist den Agenten an, einen Batch zu starten, in Schritten zu warten, 
 | `go-dsh ui [start\|stop\|login]` | DSH-Web-UI öffnen, starten (`--open` öffnet auch den Browser), beenden bzw. anmelden |
 | `go-dsh skill install` | Agent-Skill installieren oder aktualisieren |
 | `go-dsh setup` / `go-dsh doctor` | Ersteinrichtung / Umgebungsprüfung |
+| `go-dsh models [-p <Anbieter>]` | Anbieter, Modelle und Effort-Stufen der DSH-Web-UI |
 | `go-dsh config [set\|unset]` | persistente Einstellungen |
 | `go-dsh guide` | das Handbuch für Agenten |
 
 **Referenzen** (`<ref>`): Job-ID, Batch-ID, eindeutiges Präfix, Name, `last` (neuester Job), `last-batch` (neuester Batch).
 
-**Gemeinsame Optionen:** `-C <Ordner>` Workspace-Ordner · `-m flash|pro|v4-flash|vision` (oder volle Modell-ID) · `--effort off|low|high|max` · `-t <Dauer>` Zeitlimit (`90s`, `20m`, `1h`; Standard 30m) · `-p <n>` Parallelität · `-b auto|web|headless` Backend · `-w` warten · `--max-wait <Dauer>`. Jeder Befehl kennt `--help`.
+**Gemeinsame Optionen:** `-C <Ordner>` Workspace-Ordner · `-m flash|pro|<Modell>|<Anbieter>/<Modell>` · `--effort <Stufe>` (beides: siehe [Modelle und Anbieter](#modelle-und-anbieter)) · `-t <Dauer>` Zeitlimit (`90s`, `20m`, `1h`; Standard 30m) · `-p <n>` Parallelität · `-b auto|web|headless` Backend · `-w` warten · `--max-wait <Dauer>`. Jeder Befehl kennt `--help`.
+
+### Modelle und Anbieter
+
+`go-dsh models` listet alle Anbieter, die die DSH-Web-UI anbietet (DeepSeek sowie OpenAI, Anthropic und weitere, die Sie mit einem API-Key freigegeben haben), ihre Modelle und die Effort-Stufen, die jedes Modell akzeptiert. Der Katalog kommt aus der laufenden Web-UI, starten Sie sie also zuerst (`go-dsh ui start`). Das mit `*` markierte Modell ist Ihr Standard. `-p <Anbieter>` zeigt nur einen Anbieter, `--json` liefert dieselben Daten für Skripte.
+
+```bash
+go-dsh models
+go-dsh models -p anthropic
+go-dsh run -m claude-sonnet-5-5 --effort high -w "Prüfe diesen Plan: ..."
+go-dsh run -m deepseek-account/deepseek-flash "Sammle zehn Beispiele"
+```
+
+- `-m` nimmt `flash` (`deepseek-flash`), `pro` (`deepseek-v4-pro`), eine Modell-ID oder `Anbieter/Modell`. Gibt es eine Modell-ID nur bei einem Anbieter, wählt go-dsh ihn selbst. Bieten mehrere Anbieter sie an, gewinnt Ihr Standard-Anbieter, sonst nennt go-dsh die möglichen `Anbieter/Modell`-Angaben.
+- `--effort` wird gegen das gewählte Modell geprüft, denn die Stufen unterscheiden sich (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). Ohne `--effort` bleibt Ihre eingestellte Stufe nur erhalten, wenn das neue Modell sie anbietet.
+- Ohne Web-UI kann go-dsh Namen nicht prüfen: `Anbieter/Modell` geht unverändert durch, ein einfacher Modellname bleibt bei Ihrem Standard-Anbieter.
+- Headless-Jobs brauchen einen API-Key für den gewählten Anbieter.
 
 ### JSON-Ausgabe und Exit-Codes
 

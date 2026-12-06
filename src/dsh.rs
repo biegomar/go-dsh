@@ -9,27 +9,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use crate::config::cfg;
 use crate::paths::{dsh_home, profile_dir, PROFILE};
 use crate::util::{home_dir, DshgoError, Result};
-
-pub const EFFORTS: &[&str] = &["off", "low", "high", "max"];
-
-pub fn resolve_model(model: Option<&str>) -> Option<String> {
-    let m = model.filter(|m| !m.is_empty())?;
-    Some(
-        match m {
-            "flash" => "deepseek-flash",
-            "v4-flash" => "deepseek-v4-flash",
-            "pro" | "v4-pro" => "deepseek-v4-pro",
-            "vision" => "deepseek-v4-flash-vision-exp",
-            other => other,
-        }
-        .to_string(),
-    )
-}
 
 #[derive(Debug, Clone)]
 pub struct Dsh {
@@ -130,25 +114,13 @@ pub fn active_profile() -> &'static str {
     }
 }
 
-/// The `agent-default-model` block for a job with overrides applied.
+/// The `agent-default-model` block for a job with overrides applied. Uses the web UI's model
+/// catalog when it answers (provider lookup, per-model efforts).
 pub fn model_selection(model: Option<&str>, effort: Option<&str>) -> Result<Value> {
-    if let Some(e) = effort {
-        if !EFFORTS.contains(&e) {
-            return Err(DshgoError::new(format!("Invalid effort \"{e}\". Allowed: {}", EFFORTS.join(", ")), 2));
-        }
-    }
     let settings = read_dsh_settings()?;
     let current = settings.get("agent-default-model").cloned().unwrap_or(Value::Null);
-    let cur = |k: &str| current.get(k).and_then(|v| v.as_str()).map(String::from);
-    let reasoning = effort.map(String::from).or_else(|| cur("reasoningEffort"));
-    let mut sel = json!({
-        "provider": cur("provider").unwrap_or_else(|| "deepseek-official".into()),
-        "model": resolve_model(model).or_else(|| cur("model")).unwrap_or_else(|| "deepseek-flash".into()),
-    });
-    if let Some(r) = reasoning {
-        sel["reasoningEffort"] = Value::String(r);
-    }
-    Ok(sel)
+    let catalog = crate::models::Catalog::fetch().ok();
+    crate::models::resolve(catalog.as_ref(), &current, model, effort)
 }
 
 /// Per-job settings copy with a different default model; returns the patch path.

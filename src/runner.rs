@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::dsh::{model_selection, resolve_model, spawn_spec};
+use crate::dsh::{model_selection, spawn_spec};
 use crate::events::{fold, EventState};
 use crate::paths::{home, job_dir, logs_dir};
 use crate::store::{create_job, is_terminal, read_job_raw, update_job, Job, WebInfo};
@@ -384,7 +384,6 @@ fn run_web(id: &str) -> Result<()> {
         };
         session_id = Some(sid.clone());
         if job.model.is_some() || job.effort.is_some() {
-            let _ = resolve_model(job.model.as_deref());
             let sel = model_selection(job.model.as_deref(), job.effort.as_deref())?;
             web::select_model(&sid, &sel)?;
         }

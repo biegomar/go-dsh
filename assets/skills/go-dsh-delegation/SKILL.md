@@ -107,7 +107,9 @@ Opt out with `--no-dismiss`, `--keep-overlays`, `--allow-ads`.
 ## Models
 
 Default comes from `~/.dsh/settings.yaml`. Per job or batch:
-`-m pro` (deepseek-v4-pro for hard analysis), `-m v4-flash`, `--effort off|low|high|max`.
+`-m pro` (deepseek-v4-pro for hard analysis), `-m flash`, or a model of another provider
+(`-m <model>` or `-m <provider>/<model>`). `go-dsh models` lists what is available and which
+`--effort` levels each model accepts (needs the DSH web UI).
 
 ## Limits and rules
 

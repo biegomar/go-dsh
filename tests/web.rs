@@ -12,6 +12,7 @@ struct State {
     events: Vec<Value>,
     calls: Vec<String>,
     title: Option<String>,
+    selected: Vec<Value>,
 }
 
 fn read_request(stream: &mut TcpStream) -> Option<(String, String, String)> {
@@ -74,7 +75,21 @@ fn handle(state: &Arc<Mutex<State>>, method: &str, path: &str, raw: &str, stream
             st.title = args["title"].as_str().map(String::from);
             ok(json!({}))
         }
-        "session/selectModel" => ok(json!({})),
+        "session/selectModel" => {
+            st.selected.push(args.clone());
+            ok(json!({}))
+        }
+        "session/modelCatalog" => ok(json!({
+            "default": { "provider": "deepseek-official", "model": "deepseek-v4-pro", "reasoningEffort": "high" },
+            "routableProviders": ["deepseek-official", "anthropic"],
+            "groups": [
+                { "id": "deepseek-official", "name": "DeepSeek API", "models": [
+                    { "id": "deepseek-v4-pro", "name": "DeepSeek-V4-Pro", "reasoning": { "efforts": [{ "id": "off", "name": "Off" }, { "id": "high", "name": "High" }] } } ] },
+                { "id": "anthropic", "name": "anthropic", "models": [
+                    { "id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5", "reasoning": { "efforts": [{ "id": "low", "name": "Low" }, { "id": "xhigh", "name": "XHigh" }] } } ] }
+            ],
+            "failures": [{ "id": "openai", "name": "openai", "message": "no API key" }]
+        })),
         "session/cancel" => ok(json!({})),
         "session/prompt" => {
             let request_id = args["requestId"].clone();
@@ -206,4 +221,82 @@ fn ui_stop_reports_a_ui_that_is_not_running() {
     let j: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(j["stopped"], false);
     assert_eq!(j["running"], false);
+}
+
+fn go_dsh(home: &std::path::Path, origin: &str) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_go-dsh"));
+    cmd.env("DSHGO_HOME", home)
+        .env("DSH_HOME", home.join("dsh"))
+        .env("DSHGO_WEB_URL", origin)
+        .env("DSHGO_WEB_TOKEN_URL", format!("{origin}/?token=abc"))
+        .env("DSHGO_WEB_POLL_MS", "100")
+        .env("DSHGO_DSH_CMD", "unused")
+        .stdin(Stdio::null());
+    cmd
+}
+
+#[test]
+fn models_lists_the_catalog_of_the_web_ui() {
+    let (port, _state) = start_fake();
+    let home = tempfile::tempdir().unwrap();
+    let origin = format!("http://127.0.0.1:{port}");
+
+    let out = go_dsh(home.path(), &origin).args(["models"]).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains("Default: deepseek-official / deepseek-v4-pro / high"), "{text}");
+    assert!(text.contains("claude-sonnet-5-5") && text.contains("effort: low xhigh"), "{text}");
+    assert!(text.contains("openai: not available (no API key)"), "{text}");
+
+    let out = go_dsh(home.path(), &origin).args(["models", "--json", "-p", "anthropic"]).output().unwrap();
+    let j: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(j["ok"], true);
+    assert_eq!(j["providers"].as_array().unwrap().len(), 1);
+    assert_eq!(j["providers"][0]["models"][0]["efforts"], json!(["low", "xhigh"]));
+    assert_eq!(j["providers"][0]["models"][0]["default"], false);
+
+    let out = go_dsh(home.path(), &origin).args(["models", "-p", "nope"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(3));
+}
+
+#[test]
+fn models_needs_the_web_ui() {
+    let home = tempfile::tempdir().unwrap();
+    let out = go_dsh(home.path(), "http://127.0.0.1:9").args(["models", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(5));
+    let j: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(j["hint"].as_str().unwrap().contains("go-dsh ui start"), "{j}");
+}
+
+#[test]
+fn web_job_takes_provider_and_effort_from_the_catalog() {
+    let (port, state) = start_fake();
+    let home = tempfile::tempdir().unwrap();
+    let ws = tempfile::tempdir().unwrap();
+    let origin = format!("http://127.0.0.1:{port}");
+
+    let bad = go_dsh(home.path(), &origin).args(["run", "-b", "web", "-m", "claude-sonnet-5-5", "--effort", "max", "x"]).output().unwrap();
+    assert_eq!(bad.status.code(), Some(2), "{}", String::from_utf8_lossy(&bad.stdout));
+    let unknown = go_dsh(home.path(), &origin).args(["run", "-b", "web", "-m", "gpt-x", "x"]).output().unwrap();
+    assert_eq!(unknown.status.code(), Some(2));
+
+    let out = go_dsh(home.path(), &origin)
+        .args(["run", "-b", "web", "-w", "--max-wait", "30s", "--json", "-m", "claude-sonnet-5-5", "--effort", "xhigh", "-C"])
+        .arg(ws.path().join("w"))
+        .arg("Pick a model")
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}
+{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let st = state.lock().unwrap();
+    assert_eq!(st.selected.len(), 1, "{:?}", st.selected);
+    assert_eq!(st.selected[0]["provider"], "anthropic");
+    assert_eq!(st.selected[0]["model"], "claude-sonnet-5-5");
+    assert_eq!(st.selected[0]["reasoningEffort"], "xhigh");
 }

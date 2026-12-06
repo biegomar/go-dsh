@@ -76,7 +76,9 @@ workspace and session titles to look for.
 
 ## Models
 Default is the model in ~/.dsh/settings.yaml. Per job or batch: -m pro
-(deepseek-v4-pro) for hard analysis, -m v4-flash for volume, --effort off|low|high|max.
+(deepseek-v4-pro) for hard analysis, -m flash for volume, or any model of any provider
+the user enabled: -m <model> or -m <provider>/<model>. `go-dsh models` lists providers,
+models and the --effort levels each model accepts (needs the DSH web UI).
 
 ## References
 last = newest job, last-batch = newest batch, unique id prefixes, job or batch names.

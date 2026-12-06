@@ -13,8 +13,9 @@ use serde_json::{json, Map, Value};
 
 use crate::collect::{collect_batch, fmt_bytes, job_duration, job_result, list_files};
 use crate::config::{cfg, key_def, read_config, set_config, CONFIG_KEYS};
-use crate::dsh::{active_profile, resolve_model, EFFORTS};
+use crate::dsh::active_profile;
 use crate::events::{parse_lines, timeline};
+use crate::models;
 use crate::paths::{default_workspace_root, home, job_dir};
 use crate::profile::{doctor, find_python, setup_profile};
 use crate::runner::{cancel_job, create_runnable_job, install_signal_forwarding, run_job, spawn_detached};
@@ -98,7 +99,7 @@ fn k_tokens(n: u64) -> String {
 
 fn model_label(job: &Job) -> String {
     if job.model.is_some() || job.effort.is_some() {
-        let model = resolve_model(job.model.as_deref()).unwrap_or_else(|| "default".into());
+        let model = job.model.clone().unwrap_or_else(|| "default".into());
         match &job.effort {
             Some(e) => format!("{model} / {e}"),
             None => model,
@@ -135,10 +136,10 @@ struct JobOpts {
     /// Display name (also the session title in the UI)
     #[arg(long)]
     name: Option<String>,
-    /// flash, pro, v4-flash, vision or a full model id
+    /// flash, pro, a model id or provider/model (see `go-dsh models`)
     #[arg(short, long)]
     model: Option<String>,
-    /// off, low, high, max
+    /// Reasoning effort; the allowed values depend on the model (see `go-dsh models`)
     #[arg(long)]
     effort: Option<String>,
     /// Job time limit, e.g. 90s, 30m, 1h (default 30m)
@@ -390,6 +391,12 @@ enum Cmd {
     },
     /// Check dsh, profile, settings, web UI, Playwright, ffmpeg and yt-dlp
     Doctor,
+    /// List the providers, models and reasoning efforts the DSH web UI offers
+    Models {
+        /// Only this provider (id as shown by `go-dsh models`)
+        #[arg(short, long)]
+        provider: Option<String>,
+    },
     /// Show or change persistent settings: `config`, `config set <key> <value>`, `config unset <key>`
     Config {
         #[arg(allow_hyphen_values = true)]
@@ -471,11 +478,7 @@ fn absolute(p: &str) -> PathBuf {
 }
 
 fn validate_model_opts(opts: &JobOpts) -> Result<(Option<String>, Option<String>)> {
-    if let Some(e) = &opts.effort {
-        if !EFFORTS.contains(&e.as_str()) {
-            return Err(DshgoError::new(format!("--effort must be one of {}", EFFORTS.join(", ")), 2));
-        }
-    }
+    models::check_opts(opts.model.as_deref(), opts.effort.as_deref())?;
     Ok((opts.model.clone(), opts.effort.clone()))
 }
 
@@ -1925,6 +1928,62 @@ fn cmd_doctor() -> Result<i32> {
     Ok(if ok { 0 } else { 5 })
 }
 
+fn cmd_models(provider: Option<String>) -> Result<i32> {
+    let catalog = models::Catalog::fetch().map_err(|e| e.hint("the model list comes from the DSH web UI: go-dsh ui start"))?;
+    let shown: Vec<&models::Provider> = catalog.providers.iter().filter(|p| provider.as_deref().map_or(true, |id| p.id == id)).collect();
+    if let Some(id) = &provider {
+        if shown.is_empty() {
+            let ids: Vec<&str> = catalog.providers.iter().map(|p| p.id.as_str()).collect();
+            return Err(DshgoError::new(format!("Unknown provider \"{id}\""), 3).hint(format!("available: {}", ids.join(", "))));
+        }
+    }
+    let default_of = |key: &str| catalog.default.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let (def_provider, def_model, def_effort) = (default_of("provider"), default_of("model"), default_of("reasoningEffort"));
+    let data = json!({
+        "default": catalog.default,
+        "routableProviders": catalog.routable,
+        "providers": shown.iter().map(|p| json!({
+            "id": p.id,
+            "name": p.name,
+            "models": p.models.iter().map(|m| json!({
+                "id": m.id,
+                "name": m.name,
+                "efforts": m.efforts,
+                "default": p.id == def_provider && m.id == def_model,
+            })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "failures": catalog.failures.iter().map(|f| json!({ "id": f.id, "name": f.name, "message": f.message })).collect::<Vec<_>>(),
+    });
+    emit(data, || {
+        let mut lines = Vec::new();
+        let effort = if def_effort.is_empty() { String::new() } else { format!(" / {def_effort}") };
+        lines.push(format!("Default: {def_provider} / {def_model}{effort}"));
+        for p in &shown {
+            lines.push(String::new());
+            let title = if p.name.is_empty() || p.name == p.id { p.id.clone() } else { format!("{} ({})", p.id, p.name) };
+            lines.push(title);
+            let id_w = p.models.iter().map(|m| m.id.chars().count()).max().unwrap_or(0);
+            let name_w = p.models.iter().map(|m| m.name.chars().count()).max().unwrap_or(0);
+            for m in &p.models {
+                let mark = if p.id == def_provider && m.id == def_model { "*" } else { " " };
+                let efforts = if m.efforts.is_empty() { "-".to_string() } else { m.efforts.join(" ") };
+                lines.push(format!("  {mark} {}  {}  effort: {efforts}", pad(&m.id, id_w), pad(&m.name, name_w)));
+            }
+        }
+        for f in &catalog.failures {
+            lines.push(String::new());
+            lines.push(format!("{}: not available ({})", f.id, f.message));
+        }
+        lines.push(String::new());
+        lines.push("Use: go-dsh run -m <model> or -m <provider>/<model>, with --effort <value>. * marks the default.".into());
+        lines.join(
+            "
+",
+        )
+    });
+    Ok(0)
+}
+
 fn cmd_config(args: Vec<String>) -> Result<i32> {
     let args: Vec<String> = args.into_iter().filter(|a| a != "--json").collect();
     match args.first().map(String::as_str) {
@@ -1995,6 +2054,7 @@ fn dispatch(cmd: Cmd) -> Result<i32> {
         Cmd::Skill { sub, agents, copy } => cmd_skill(sub, agents, copy),
         Cmd::Setup { mcp, from, skills, no_skill } => cmd_setup(mcp, from, skills, no_skill),
         Cmd::Doctor => cmd_doctor(),
+        Cmd::Models { provider } => cmd_models(provider),
         Cmd::Config { args } => cmd_config(args),
         Cmd::Guide => {
             print(GUIDE);

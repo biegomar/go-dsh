@@ -12,8 +12,8 @@ struct Env {
 }
 
 fn fake_dsh() -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    let dir = exe.parent().unwrap().parent().unwrap();
+    let exe = Path::new(env!("CARGO_BIN_EXE_go-dsh"));
+    let dir = exe.parent().unwrap();
     let name = if cfg!(windows) { "fake-dsh.exe" } else { "fake-dsh" };
     let p = dir.join("examples").join(name);
     assert!(p.exists(), "fake-dsh example not built: {}", p.display());

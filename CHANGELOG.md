@@ -9,7 +9,7 @@ Erste Version: Rust-Neuimplementierung von dsh-cli 0.1.0 (Commit `46d5ff8`).
 - Windows-Unterstützung (abgekoppelte Runner ohne Konsolenfenster, `taskkill`-Abbruch, `dsh.cmd`, Kopie statt Symlink als Fallback).
 - Zusätzliche Programmdatei `go-dsh` neben dem kurzen Alias `dshgo`.
 
-## Unveröffentlicht
+## 0.2.0
 
 - Neuer Befehl `models [-p <Anbieter>]` listet Anbieter, Modelle und Effort-Stufen aus dem Katalog der DSH-Web-UI (`--json` für Skripte).
 - `-m` akzeptiert `Anbieter/Modell` und findet den Anbieter einer Modell-ID selbst; vorher galt immer der Standard-Anbieter, Modelle anderer Anbieter ließen sich nicht anfordern.

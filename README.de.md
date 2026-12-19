@@ -328,7 +328,7 @@ Jeder Befehl akzeptiert `--json` und gibt genau ein Objekt aus: `{ "ok": true, �
 |---|---|---|
 | `dshRepo` | `DSHGO_DSH_REPO` | dsh-Quell-Checkout verwenden (hat Vorrang vor `dshBin`) |
 | `dshBin` | `DSHGO_DSH_BIN` | Pfad zur `dsh`-Programmdatei (Standard: `dsh` im `PATH`; unter Windows wird auch `dsh.cmd` gefunden) |
-| `webUrl` | `DSHGO_WEB_URL` | Origin der DSH-Web-UI (Standard `http://127.0.0.1:3080`) |
+| `webUrl` | `DSHGO_WEB_URL` | HTTP- oder HTTPS-Origin der DSH-Web-UI (Standard `http://127.0.0.1:3080`) |
 | `backend` | `DSHGO_BACKEND` | `auto`, `web` oder `headless` |
 | `workspaces` | `DSHGO_WORKSPACES` | Wurzel für neue Workspaces (Standard `~/dsh-workspaces`) |
 | `python` | `DSHGO_PYTHON` | Python mit Playwright für Captures |
@@ -406,7 +406,7 @@ go-dsh verhält sich auf allen Plattformen gleich; folgende Punkte sind Windows-
 - **Skills verknüpfen**: Symlinks erfordern unter Windows den Entwicklermodus oder Administratorrechte. Sind sie nicht erlaubt, kopiert go-dsh den Skill-Ordner stattdessen (Ausgabe: `copied` statt `linked`; `go-dsh skill install` aktualisiert Kopien später wieder).
 - **Dateirechte**: Der Modus 0600 für Cookie/Token/Profil gilt nur unter Linux/macOS; unter Windows schützt das Benutzerprofil die Dateien.
 - **Python**: Als Kandidaten für Captures werden `python`, `python3` und `py` geprüft (der Microsoft-Store-Platzhalter wird übersprungen, weil er `playwright` nicht importieren kann).
-- **Web-UI nur über HTTP**: go-dsh baut ohne TLS-Bibliothek; die lokale DSH-Web-UI läuft auf `http://127.0.0.1`. Eine `https://`-`webUrl` wird nicht unterstützt.
+- **Entfernte Web-UI**: HTTPS wird für entfernte DSH-Web-URLs unterstützt. TLS-Zertifikate werden gegen die mitgelieferten WebPKI-Roots geprüft; Zertifikatsfehler werden gemeldet und nicht umgangen. Die lokale UI verwendet weiterhin `http://127.0.0.1`.
 
 ## Fehlersuche
 

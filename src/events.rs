@@ -127,6 +127,9 @@ pub fn describe_input(input: &Value) -> String {
             if let Some(v) = truthy("prompt") {
                 return join_strs(v, " ");
             }
+            if let Some(v) = truthy("code") {
+                return join_strs(v, " ");
+            }
             input.to_string()
         }
         Value::String(t) => t.clone(),
@@ -187,4 +190,25 @@ pub fn timeline(events: &[Value], full: bool) -> Vec<String> {
         }
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn timeline_shows_cua_and_cordis_inspect_calls_and_results() {
+        let events = [
+            json!({ "type": "tool_call", "tool": "cua_run_code", "input": { "code": "inspect the active window" } }),
+            json!({ "type": "tool_result", "status": "completed", "result": "Captured the active window" }),
+            json!({ "type": "tool_call", "tool": "cordis_inspect", "input": { "query": "running DSH version" } }),
+            json!({ "type": "tool_result", "status": "failed", "result": "inspection unavailable" }),
+        ];
+        let lines = timeline(&events, false).join("\n");
+        assert!(lines.contains("cua_run_code: inspect the active window"), "{lines}");
+        assert!(lines.contains("Captured the active window"), "{lines}");
+        assert!(lines.contains("cordis_inspect: running DSH version"), "{lines}");
+        assert!(lines.contains("✗ failed: inspection unavailable"), "{lines}");
+    }
 }

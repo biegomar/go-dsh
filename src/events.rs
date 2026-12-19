@@ -205,7 +205,7 @@ mod tests {
             json!({ "type": "tool_call", "tool": "cordis_inspect", "input": { "query": "running DSH version" } }),
             json!({ "type": "tool_result", "status": "failed", "result": "inspection unavailable" }),
         ];
-let mut state = EventState::default();
+        let mut state = EventState::default();
         for event in &events {
             fold(&mut state, event);
         }

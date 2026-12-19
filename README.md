@@ -435,7 +435,19 @@ cargo clippy --all-targets
 cargo fmt
 ```
 
-The integration tests start the real `go-dsh` binary against a fake `dsh` (`examples/fake_dsh.rs`) and a small fake web UI (`tests/web.rs`); they never touch your real setup. The fake `dsh` understands the markers `SLEEP <s>`, `WRITE <file>` and `FAIL` in the task text.
+The default integration tests start the real `go-dsh` binary against a fake `dsh` (`examples/fake_dsh.rs`) and a small fake web UI (`tests/web.rs`); they never touch your real setup. The fake `dsh` understands the markers `SLEEP <s>`, `WRITE <file>` and `FAIL` in the task text.
+
+Opt-in smoke tests against a real DSH 0.3.0-rc.4 are ignored by default. The headless check needs the executable; the Web check needs a disposable DSH Web server and a token URL. Neither sends a prompt to a model:
+
+```bash
+DSHGO_TEST_DSH_BIN=/path/to/dsh cargo test --test real_dsh real_headless_dsh -- --ignored --nocapture
+DSHGO_TEST_DSH_BIN=/path/to/dsh \
+  DSHGO_TEST_WEB_URL=http://127.0.0.1:3080 \
+  DSHGO_TEST_WEB_TOKEN_URL='http://127.0.0.1:3080/?token=...' \
+  cargo test --test real_dsh real_web_ui -- --ignored --nocapture
+```
+
+Set `DSHGO_TEST_DSH_VERSION` to check a different expected version. The Web test creates a workspace and session on the configured DSH server, so use a disposable server/home.
 
 Layout (`src/`):
 

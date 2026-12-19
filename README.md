@@ -6,7 +6,7 @@
 
 **Let Claude Code, Codex, OpenCode, Pi or any other agent use [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) as a parallel worker pool – as a single, fast Rust binary for Windows, macOS and Linux.**
 
-go-dsh is a Rust reimplementation of [dsh-cli](https://github.com/nicremo/dsh-cli) (an npm package, macOS/Linux only). Commands, options, exit codes and JSON output follow the original; on top of that it adds Windows support and needs no Node.js for the tool itself.
+go-dsh is a Rust reimplementation using [dsh-cli](https://github.com/nicremo/dsh-cli) as its reference.
 
 > **Unofficial community project.** go-dsh is not affiliated with, endorsed by or sponsored by DeepSeek. "DeepSeek Harness" is a trademark of DeepSeek and is used here only to describe compatibility. The original idea and behavior come from [Fabian Bitzer](https://github.com/nicremo) (MIT license, see [Origin and license](#origin-and-license)).
 
@@ -364,8 +364,6 @@ Other variables:
   INDEX.md               after go-dsh collect
 ```
 
-State folder, variables (`DSHGO_*`) and workspace marker (`.dshgo-workspace`) are deliberately named independently of dsh-cli (`~/.dsho`, `DSHO_*`). Both tools can be installed side by side but do not share state.
-
 ## Operation
 
 ### The web UI backend
@@ -459,7 +457,5 @@ Layout (`src/`):
 ## Origin and license
 
 go-dsh is a reimplementation of the behavior of [nicremo/dsh-cli](https://github.com/nicremo/dsh-cli) (commit `46d5ff8`, version 0.1.0, as of 2026-10-09), created by analysing its source with REA (Reverse Engineer Anything) and checking against its README. Embedded texts (agent skill, manual) and the capture script (`assets/capture.py`) come from the original and were adapted in command and folder names and in the examples.
-
-Not carried over or different from the original: no npm/Node runtime requirement for the tool itself, Windows support, no TLS support for the web UI connection, processes run as Rust threads instead of a Node event loop.
 
 [MIT](LICENSE) – Copyright (c) 2026 Fabian Bitzer (original dsh-cli), Copyright (c) 2026 Marc Biegota (go-dsh). The Rust port is under the same license.

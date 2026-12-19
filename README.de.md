@@ -6,7 +6,7 @@
 
 **Lass Claude Code, Codex, OpenCode, Pi oder jeden anderen Agenten [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) parallel als Worker-Pool benutzen – als einzelnes, schnelles Rust-Binary für Windows, macOS und Linux.**
 
-go-dsh ist eine Rust-Neuimplementierung von [dsh-cli](https://github.com/nicremo/dsh-cli) (npm-Paket, nur macOS/Linux). Kommandos, Optionen, Exit-Codes und JSON-Ausgabe folgen dem Original; dazu kommen Windows-Unterstützung und keine Node-Abhängigkeit für das Tool selbst.
+go-dsh ist eine Rust-Neuimplementierung mit [dsh-cli](https://github.com/nicremo/dsh-cli) als Referenz.
 
 > **Inoffizielles Community-Projekt.** go-dsh steht in keiner Verbindung zu DeepSeek und wird von DeepSeek weder unterstützt noch gesponsert. „DeepSeek Harness“ ist eine Marke von DeepSeek und wird hier nur zur Beschreibung der Kompatibilität genannt. Die ursprüngliche Idee und das Verhalten stammen von [Fabian Bitzer](https://github.com/nicremo) (MIT-Lizenz, siehe [Herkunft](#herkunft-und-lizenz)).
 
@@ -364,8 +364,6 @@ Weitere Variablen:
   INDEX.md               nach go-dsh collect
 ```
 
-Zustandsordner, Variablen (`DSHGO_*`) und Workspace-Marker (`.dshgo-workspace`) sind bewusst eigenständig benannt und kollidieren nicht mit dsh-cli (`~/.dsho`, `DSHO_*`). Beide Tools können parallel installiert sein, teilen aber keinen Zustand.
-
 ## Betrieb
 
 ### Das Web-UI-Backend
@@ -459,7 +457,5 @@ Aufbau (`src/`):
 ## Herkunft und Lizenz
 
 go-dsh ist eine Neuimplementierung nach dem Verhalten von [nicremo/dsh-cli](https://github.com/nicremo/dsh-cli) (Commit `46d5ff8`, Version 0.1.0, Stand 2026-10-09), erstellt durch Analyse des Quelltexts mit REA (Reverse Engineer Anything) und Abgleich gegen die README. Eingebettete Texte (Agent-Skill, Handbuch) und das Capture-Skript (`assets/capture.py`) stammen aus dem Original und wurden an Befehls- und Ordnernamen sowie die Beispiele angepasst.
-
-Nicht übernommen bzw. abweichend gegenüber dem Original: kein npm/Node-Laufzeitbedarf für das Tool selbst, Windows-Unterstützung, keine TLS-Unterstützung für die Web-UI-Verbindung, die Prozesse laufen als Rust-Threads statt Node-Event-Loop.
 
 [MIT](LICENSE) – Copyright (c) 2026 Fabian Bitzer (Original dsh-cli), Copyright (c) 2026 Marc Biegota (go-dsh). Die Rust-Portierung steht unter derselben Lizenz.

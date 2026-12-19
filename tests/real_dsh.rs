@@ -27,7 +27,13 @@ fn real_headless_dsh_accepts_profile_patch_and_config_dump() {
     let patch = tempfile::NamedTempFile::new().unwrap();
     let dsh = go_dsh::dsh::dsh_command(&["--profile", "headless", "--patch", patch.path().to_str().expect("UTF-8 temp path"), "--dump-config"])
         .expect("resolve DSH command");
-    let output = Command::new(dsh.cmd).args(dsh.args).envs(dsh.env).output().expect("run DSH config dump");
+    let dsh_home = tempfile::tempdir().unwrap();
+    let output = Command::new(dsh.cmd)
+        .args(dsh.args)
+        .envs(dsh.env)
+        .env("DSH_HOME", dsh_home.path())
+        .output()
+        .expect("run DSH config dump");
     assert!(output.status.success(), "DSH rejected go-dsh's profile/patch launch arguments:\n{}", String::from_utf8_lossy(&output.stderr));
     assert!(!output.stdout.is_empty(), "DSH config dump was empty");
 }

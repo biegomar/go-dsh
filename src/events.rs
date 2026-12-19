@@ -205,6 +205,12 @@ mod tests {
             json!({ "type": "tool_call", "tool": "cordis_inspect", "input": { "query": "running DSH version" } }),
             json!({ "type": "tool_result", "status": "failed", "result": "inspection unavailable" }),
         ];
+let mut state = EventState::default();
+        for event in &events {
+            fold(&mut state, event);
+        }
+        assert_eq!(state.tool_calls, 2);
+        assert_eq!(state.last_tool.as_deref(), Some("cordis_inspect"));
         let lines = timeline(&events, false).join("\n");
         assert!(lines.contains("cua_run_code: inspect the active window"), "{lines}");
         assert!(lines.contains("Captured the active window"), "{lines}");

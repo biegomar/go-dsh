@@ -755,3 +755,42 @@ mod https_tests {
         assert!(validate_web_url("https://?token=abc").is_err());
     }
 }
+
+#[cfg(test)]
+mod tool_event_tests {
+    use super::*;
+    use crate::events::timeline;
+
+    #[test]
+    fn new_dsh_tools_survive_web_translation_and_log_rendering() {
+        let call = |name: &str, arguments: Value| json!({ "type": "tool/call", "data": { "callId": "call-1", "name": name, "arguments": arguments } });
+        let result = |text: &str, failed: bool| {
+            json!({
+                "type": "tool/result",
+                "data": {
+                    "message": {
+                        "source": { "callId": "call-1" },
+                        "content": [{
+                            "type": "tool-result",
+                            "isError": failed,
+                            "content": [{ "type": "text", "text": text }]
+                        }]
+                    }
+                }
+            })
+        };
+        let mut ctx = TranslateCtx::default();
+        let translated = [
+            translate(&call("cua_run_code", json!({ "code": "inspect the active window" })), &mut ctx),
+            translate(&result("Captured the active window", false), &mut ctx),
+            translate(&call("cordis_inspect", json!({ "query": "running DSH version" })), &mut ctx),
+            translate(&result("inspection unavailable", true), &mut ctx),
+        ]
+        .concat();
+        let lines = timeline(&translated, false).join("\n");
+        assert!(lines.contains("cua_run_code: inspect the active window"), "{lines}");
+        assert!(lines.contains("Captured the active window"), "{lines}");
+        assert!(lines.contains("cordis_inspect: running DSH version"), "{lines}");
+        assert!(lines.contains("✗ failed: inspection unavailable"), "{lines}");
+    }
+}

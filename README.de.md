@@ -66,12 +66,13 @@ flowchart LR
 | Komponente | Wofür | Pflicht |
 |---|---|---|
 | **DeepSeek Harness (`dsh`)** | führt die eigentliche Arbeit aus; einmal anmelden bzw. `DEEPSEEK_API_KEY` setzen | ja |
+| **Node.js** | Laufzeit der DSH-CLI; DSH 0.3.0-rc.4 benötigt 24.22.3 oder neuer innerhalb 24.x oder 26.13.1+ | ja |
 | Rust ≥ 1.80 | nur zum Selbstbauen | nein |
 | Python 3 + Playwright | nur für `go-dsh capture` | nein |
 | ffmpeg / ffprobe | Scroll-Videos und Medienprüfung | nein |
 | yt-dlp | Stock-Videos laden | nein |
 
-`dsh` wird laut Upstream mit `npm install -g @deepseek-ai/dsh` installiert (oder als Quell-Checkout verwendet). `go-dsh doctor` prüft das alles.
+`dsh` wird laut Upstream mit `npm install -g @deepseek-ai/dsh` installiert (oder als Quell-Checkout verwendet). `go-dsh doctor` prüft die installierte Node.js-Version gegen die DSH-Mindestversion sowie die übrige Umgebung.
 
 Unterstützte Plattformen: **Windows 10/11**, **macOS**, **Linux** (je x86-64 und ARM64, wo Rust sie unterstützt).
 
@@ -435,7 +436,19 @@ cargo clippy --all-targets
 cargo fmt
 ```
 
-Die Integrationstests starten das echte `go-dsh`-Binary gegen ein Fake-`dsh` (`examples/fake_dsh.rs`) und gegen eine kleine Fake-Web-UI (`tests/web.rs`); sie berühren nie dein echtes Setup. Das Fake-`dsh` versteht in der Aufgabe die Marker `SLEEP <s>`, `WRITE <datei>` und `FAIL`.
+Die standardmäßigen Integrationstests starten das echte `go-dsh`-Binary gegen ein Fake-`dsh` (`examples/fake_dsh.rs`) und gegen eine kleine Fake-Web-UI (`tests/web.rs`); sie berühren nie dein echtes Setup. Das Fake-`dsh` versteht in der Aufgabe die Marker `SLEEP <s>`, `WRITE <datei>` und `FAIL`.
+
+Optionale Smoke-Tests gegen ein echtes DSH 0.3.0-rc.4 sind standardmäßig ignoriert. Der Headless-Test benötigt das ausführbare Programm; der Web-Test eine entbehrliche DSH-Web-UI und deren Token-URL. Es wird kein Prompt an ein Modell gesendet:
+
+```bash
+DSHGO_TEST_DSH_BIN=/pfad/zu/dsh cargo test --test real_dsh real_headless_dsh -- --ignored --nocapture
+DSHGO_TEST_DSH_BIN=/pfad/zu/dsh \
+  DSHGO_TEST_WEB_URL=http://127.0.0.1:3080 \
+  DSHGO_TEST_WEB_TOKEN_URL='http://127.0.0.1:3080/?token=...' \
+  cargo test --test real_dsh real_web_ui -- --ignored --nocapture
+```
+
+Mit `DSHGO_TEST_DSH_VERSION` lässt sich eine andere erwartete Version prüfen. Der Web-Test legt auf dem konfigurierten DSH-Server einen Workspace und eine Session an; verwende daher einen entbehrlichen Server bzw. ein separates Home-Verzeichnis.
 
 Aufbau (`src/`):
 

@@ -66,12 +66,13 @@ flowchart LR
 | Component | Purpose | Required |
 |---|---|---|
 | **DeepSeek Harness (`dsh`)** | does the actual work; log in once or set `DEEPSEEK_API_KEY` | yes |
+| **Node.js** | runtime used by the DSH CLI; DSH 0.3.0-rc.4 requires 24.22.3 or later in 24.x, or 26.13.1+ | yes |
 | Rust ≥ 1.80 | only to build from source | no |
 | Python 3 + Playwright | only for `go-dsh capture` | no |
 | ffmpeg / ffprobe | scroll videos and media checks | no |
 | yt-dlp | downloading stock videos | no |
 
-According to upstream, `dsh` is installed with `npm install -g @deepseek-ai/dsh` (or used from a source checkout). `go-dsh doctor` checks all of this.
+According to upstream, `dsh` is installed with `npm install -g @deepseek-ai/dsh` (or used from a source checkout). `go-dsh doctor` checks the installed Node.js runtime against DSH's required version range as well as the rest of the environment.
 
 Supported platforms: **Windows 10/11**, **macOS**, **Linux** (x86-64 and ARM64 wherever Rust supports them).
 

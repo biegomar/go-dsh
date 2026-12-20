@@ -350,6 +350,60 @@ pub struct Check {
     pub optional: bool,
 }
 
+const DSH_NODE_REQUIREMENT: &str = "24.22.3-24.x or 26.13.1+";
+
+fn parse_node_version(output: &str) -> Option<(u64, u64, u64)> {
+    let version = output.trim().strip_prefix('v').unwrap_or(output.trim());
+    let mut parts = version.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+fn node_version_supported(version: (u64, u64, u64)) -> bool {
+    (version >= (24, 22, 3) && version.0 == 24) || version >= (26, 13, 1)
+}
+
+fn node_check() -> Check {
+    let Some(node) = which("node") else {
+        return Check { name: "node".into(), ok: false, detail: format!("Node.js not found; DSH requires {DSH_NODE_REQUIREMENT}"), optional: false };
+    };
+    let res = run_capture(&node, &["--version".into()], &[], &home(), Duration::from_secs(5));
+    if !res.ok {
+        let detail = tail(&res.stderr);
+        return Check {
+            name: "node".into(),
+            ok: false,
+            detail: format!(
+                "could not run {} --version{}; DSH requires {DSH_NODE_REQUIREMENT}",
+                node.display(),
+                if detail.is_empty() { String::new() } else { format!(": {detail}") }
+            ),
+            optional: false,
+        };
+    }
+    let output = res.stdout.trim();
+    let Some(version) = parse_node_version(output) else {
+        return Check {
+            name: "node".into(),
+            ok: false,
+            detail: format!("unrecognized Node.js version output {output:?}; DSH requires {DSH_NODE_REQUIREMENT}"),
+            optional: false,
+        };
+    };
+    let ok = node_version_supported(version);
+    Check {
+        name: "node".into(),
+        ok,
+        detail: format!("Node.js {output}{}; DSH requires {DSH_NODE_REQUIREMENT}", if ok { " is supported" } else { " is unsupported" }),
+        optional: false,
+    }
+}
+
 pub fn doctor() -> Vec<Check> {
     let _ = fs::create_dir_all(home());
     let mut checks: Vec<Check> = vec![];
@@ -364,6 +418,10 @@ pub fn doctor() -> Vec<Check> {
             .unwrap_or_else(|| "not found: npm install -g @deepseek-ai/dsh (or go-dsh config set dshBin|dshRepo <path>)".into()),
         false,
     );
+    if dsh.as_ref().is_some_and(|d| d.kind != "custom") {
+        let node = node_check();
+        add(&node.name, node.ok, node.detail, node.optional);
+    }
 
     let profile = active_profile();
     add(
@@ -459,6 +517,16 @@ pub fn doctor() -> Vec<Check> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn node_version_matches_dsh_engine_range() {
+        for supported in ["v24.22.3", "24.23.0", "v26.13.1", "30.0.0"] {
+            assert!(node_version_supported(parse_node_version(supported).unwrap()), "{supported}");
+        }
+        for unsupported in ["v24.22.2", "25.0.0", "26.13.0", "not a version", "v26.13.1-rc.1"] {
+            assert!(parse_node_version(unsupported).map_or(true, |version| !node_version_supported(version)), "{unsupported}");
+        }
+    }
 
     const PATCH: &str = r#"- id: base
 - insert:

@@ -66,12 +66,13 @@ flowchart LR
 | Komponente | Wofür | Pflicht |
 |---|---|---|
 | **DeepSeek Harness (`dsh`)** | führt die eigentliche Arbeit aus; einmal anmelden bzw. `DEEPSEEK_API_KEY` setzen | ja |
+| **Node.js** | Laufzeit der DSH-CLI; DSH 0.3.0-rc.4 benötigt 24.22.3 oder neuer innerhalb 24.x oder 26.13.1+ | ja |
 | Rust ≥ 1.80 | nur zum Selbstbauen | nein |
 | Python 3 + Playwright | nur für `go-dsh capture` | nein |
 | ffmpeg / ffprobe | Scroll-Videos und Medienprüfung | nein |
 | yt-dlp | Stock-Videos laden | nein |
 
-`dsh` wird laut Upstream mit `npm install -g @deepseek-ai/dsh` installiert (oder als Quell-Checkout verwendet). `go-dsh doctor` prüft das alles.
+`dsh` wird laut Upstream mit `npm install -g @deepseek-ai/dsh` installiert (oder als Quell-Checkout verwendet). `go-dsh doctor` prüft die installierte Node.js-Version gegen die DSH-Mindestversion sowie die übrige Umgebung.
 
 Unterstützte Plattformen: **Windows 10/11**, **macOS**, **Linux** (je x86-64 und ARM64, wo Rust sie unterstützt).
 

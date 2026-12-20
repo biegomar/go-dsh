@@ -6,7 +6,6 @@ rust-version = "1.80"
 description = "Agent-first CLI to run DeepSeek Harness (dsh) sessions in parallel: research batches, material gathering, live in the DSH web UI. For Windows, macOS and Linux."
 license = "MIT"
 repository = "https://github.com/biegomar/go-dsh"
-homepage = "https://github.com/biegomar/go-dsh"
 readme = "README.md"
 keywords = ["deepseek", "dsh", "ai-agents", "cli", "orchestration"]
 categories = ["command-line-utilities"]

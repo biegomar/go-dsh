@@ -423,7 +423,9 @@ fn resolve_backend(requested: Option<&str>) -> Result<&'static str> {
     }
     let up = web::available();
     if wanted == "web" && !up {
-        return Err(DshgoError::new(format!("DSH web UI at {} is not reachable", web::base_url()), 5).hint("go-dsh ui start, or use --backend headless"));
+        web::check_transport()?;
+        return Err(DshgoError::new(format!("DSH web UI at {} is reachable but not authenticated", web::base_url()), 5)
+            .hint("go-dsh ui login <token URL printed by dsh web>, or use --backend headless"));
     }
     Ok(if up { "web" } else { "headless" })
 }

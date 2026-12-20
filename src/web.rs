@@ -6,8 +6,12 @@
 //! answers 303 with a signed 30-day cookie, which go-dsh caches in
 //! `~/.dshgo/web-auth.json`. Remote calls: `POST /api/<namespace>/<method>`.
 
+#[cfg(test)]
+use std::cell::RefCell;
 use std::fs;
 use std::process::{Command, Stdio};
+#[cfg(test)]
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -20,6 +24,11 @@ use crate::util::{detach_command, home_dir, now_iso, read_json, sleep_ms, write_
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 
+#[cfg(test)]
+thread_local! {
+    static TEST_TLS_CONFIG: RefCell<Option<Arc<rustls::ClientConfig>>> = const { RefCell::new(None) };
+}
+
 fn auth_file() -> std::path::PathBuf {
     home().join("web-auth.json")
 }
@@ -29,11 +38,25 @@ pub fn token_url_file() -> std::path::PathBuf {
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::AgentBuilder::new().redirects(0).timeout(timeout).build()
+    let builder = ureq::AgentBuilder::new().redirects(0).timeout(timeout);
+    #[cfg(test)]
+    let builder = TEST_TLS_CONFIG.with(|config| match config.borrow().as_ref() {
+        Some(config) => builder.tls_config(Arc::clone(config)),
+        None => builder,
+    });
+    builder.build()
 }
 
 fn origin_of(u: &str) -> Option<String> {
     Url::parse(u).ok().map(|p| p.origin().ascii_serialization())
+}
+
+fn validate_web_url(value: &str) -> Result<()> {
+    let parsed = Url::parse(value).map_err(|e| DshgoError::new(format!("Invalid DSH Web URL: {e}"), 2))?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err(DshgoError::new("DSH Web URL must use http:// or https:// and include a host", 2));
+    }
+    Ok(())
 }
 
 /// Places a token URL may come from, most explicit first.
@@ -72,6 +95,7 @@ fn token_urls() -> Vec<String> {
 /// Remember a token URL printed by `dsh web` (`go-dsh ui login` / `ui start`).
 pub fn save_token_url(url: &str) -> Result<String> {
     let parsed = Url::parse(url).map_err(|e| DshgoError::new(format!("Invalid URL: {e}"), 2))?;
+    validate_web_url(parsed.as_str())?;
     if !parsed.query_pairs().any(|(k, v)| k == "token" && !v.is_empty()) {
         return Err(DshgoError::new("The URL carries no ?token= parameter", 2).hint("copy the full URL that `dsh web` prints"));
     }
@@ -143,6 +167,7 @@ pub fn call(method: &str, args: Value) -> Result<Value> {
 }
 
 fn call_inner(method: &str, args: Value, retry_auth: bool) -> Result<Value> {
+    validate_web_url(&base_url())?;
     let c = cookie(false).ok_or_else(|| {
         DshgoError::new("Cannot authenticate against the DSH web UI (no valid token)", 5).hint("go-dsh ui start, or go-dsh ui login <url printed by dsh web>")
     })?;
@@ -192,6 +217,17 @@ pub fn available() -> bool {
         },
         Some(code) => code == 200,
         None => false,
+    }
+}
+
+/// Check the transport separately from authentication so TLS and connection failures can be
+/// reported when the caller explicitly requires the Web backend.
+pub fn check_transport() -> Result<()> {
+    let base = base_url();
+    validate_web_url(&base)?;
+    match agent(Duration::from_secs(5)).get(&format!("{base}/")).call() {
+        Ok(_) | Err(ureq::Error::Status(_, _)) => Ok(()),
+        Err(e) => Err(DshgoError::new(format!("DSH web UI at {base} is not reachable: {e}"), 5)),
     }
 }
 
@@ -527,6 +563,196 @@ mod listener_tests {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         assert!(listener_pids(port).contains(&std::process::id()), "port {port}");
+    }
+}
+
+#[cfg(test)]
+mod https_tests {
+    use super::*;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn https_api_calls_validate_a_local_test_certificate() {
+        let temp = tempfile::tempdir().unwrap();
+        let ca_path = temp.path().join("ca.pem");
+        let ca_key_path = temp.path().join("ca-key.pem");
+        let ca_der_path = temp.path().join("ca.der");
+        let cert_path = temp.path().join("cert.pem");
+        let csr_path = temp.path().join("cert.csr");
+        let key_path = temp.path().join("key.pem");
+        let extensions_path = temp.path().join("extensions.cnf");
+        let cert_der_path = temp.path().join("cert.der");
+        let key_der_path = temp.path().join("key.der");
+        let ca_generated = Command::new("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-days",
+                "2",
+                "-subj",
+                "/CN=go-dsh-test-ca",
+                "-addext",
+                "basicConstraints=critical,CA:TRUE",
+                "-addext",
+                "keyUsage=critical,keyCertSign,cRLSign",
+                "-keyout",
+                ca_key_path.to_str().unwrap(),
+                "-out",
+                ca_path.to_str().unwrap(),
+            ])
+            .output();
+        let Ok(ca_generated) = ca_generated else {
+            eprintln!("skipping local HTTPS test: openssl is not installed");
+            return;
+        };
+        assert!(ca_generated.status.success(), "could not generate test CA: {}", String::from_utf8_lossy(&ca_generated.stderr));
+        let leaf_generated = Command::new("openssl")
+            .args([
+                "req",
+                "-new",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-subj",
+                "/CN=127.0.0.1",
+                "-keyout",
+                key_path.to_str().unwrap(),
+                "-out",
+                csr_path.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(leaf_generated.status.success(), "could not generate test key: {}", String::from_utf8_lossy(&leaf_generated.stderr));
+        fs::write(
+            &extensions_path,
+            "subjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n",
+        )
+        .unwrap();
+        let signed = Command::new("openssl")
+            .args([
+                "x509",
+                "-req",
+                "-in",
+                csr_path.to_str().unwrap(),
+                "-CA",
+                ca_path.to_str().unwrap(),
+                "-CAkey",
+                ca_key_path.to_str().unwrap(),
+                "-CAcreateserial",
+                "-days",
+                "2",
+                "-extfile",
+                extensions_path.to_str().unwrap(),
+                "-out",
+                cert_path.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(signed.status.success(), "could not sign test certificate: {}", String::from_utf8_lossy(&signed.stderr));
+        for (args, output) in [
+            (vec!["x509", "-in", ca_path.to_str().unwrap(), "-outform", "DER", "-out", ca_der_path.to_str().unwrap()], &ca_der_path),
+            (vec!["x509", "-in", cert_path.to_str().unwrap(), "-outform", "DER", "-out", cert_der_path.to_str().unwrap()], &cert_der_path),
+            (vec!["pkcs8", "-topk8", "-nocrypt", "-in", key_path.to_str().unwrap(), "-outform", "DER", "-out", key_der_path.to_str().unwrap()], &key_der_path),
+        ] {
+            let result = Command::new("openssl").args(args).output().unwrap();
+            assert!(result.status.success(), "openssl conversion failed: {}", String::from_utf8_lossy(&result.stderr));
+            assert!(output.exists());
+        }
+
+        let cert = CertificateDer::from(fs::read(&cert_der_path).unwrap());
+        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(fs::read(&key_der_path).unwrap()));
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let server_config = rustls::ServerConfig::builder_with_provider(Arc::clone(&provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert.clone()], key)
+            .unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(CertificateDer::from(fs::read(&ca_der_path).unwrap())).unwrap();
+        let client_config = Arc::new(
+            rustls::ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server_config = Arc::new(server_config);
+        let server = std::thread::spawn(move || {
+            for _ in 0..3 {
+                let (socket, _) = listener.accept().unwrap();
+                let connection = rustls::ServerConnection::new(Arc::clone(&server_config)).unwrap();
+                let mut stream = rustls::StreamOwned::new(connection, socket);
+                let mut request = Vec::new();
+                let mut chunk = [0; 1024];
+                let mut header_end = None;
+                let mut content_length = 0;
+                let mut handshake_failed = false;
+                loop {
+                    let count = match stream.read(&mut chunk) {
+                        Ok(count) => count,
+                        Err(_) => {
+                            handshake_failed = true;
+                            break;
+                        }
+                    };
+                    assert_ne!(count, 0, "client closed before completing the request");
+                    request.extend_from_slice(&chunk[..count]);
+                    if header_end.is_none() {
+                        if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let end = end + 4;
+                            let headers = String::from_utf8_lossy(&request[..end]);
+                            content_length = headers
+                                .lines()
+                                .find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap()))
+                                .unwrap_or(0);
+                            header_end = Some(end);
+                        }
+                    }
+                    if header_end.is_some_and(|end| request.len() >= end + content_length) {
+                        break;
+                    }
+                }
+                if handshake_failed {
+                    return;
+                }
+                let body = r#"{"result":{"ok":true,"value":{"tls":true}}}"#;
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                    .unwrap();
+            }
+        });
+
+        let state = temp.path().join("state");
+        fs::create_dir_all(&state).unwrap();
+        let origin = format!("https://{address}");
+        fs::write(state.join("web-auth.json"), json!({ "origin": origin, "cookie": "dsh_session=test" }).to_string()).unwrap();
+        std::env::set_var("DSHGO_HOME", &state);
+        std::env::set_var("DSHGO_WEB_URL", &origin);
+        TEST_TLS_CONFIG.with(|config| *config.borrow_mut() = Some(client_config));
+        check_transport().unwrap();
+        let result = call("test", json!({})).unwrap();
+        TEST_TLS_CONFIG.with(|config| *config.borrow_mut() = None);
+        let error = check_transport().unwrap_err();
+        server.join().unwrap();
+        assert_eq!(result["tls"], true);
+        assert!(error.message.contains("certificate"), "unexpected TLS error: {}", error.message);
+    }
+
+    #[test]
+    fn only_http_and_https_web_urls_are_accepted() {
+        assert!(validate_web_url("http://127.0.0.1:3080").is_ok());
+        assert!(validate_web_url("https://dsh.example.com").is_ok());
+        assert!(validate_web_url("ftp://dsh.example.com").is_err());
+        assert!(validate_web_url("https://?token=abc").is_err());
     }
 }
 

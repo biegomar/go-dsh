@@ -17,7 +17,7 @@ pub struct ConfigKey {
 pub const CONFIG_KEYS: &[ConfigKey] = &[
     ConfigKey { key: "dshRepo", env: "DSHGO_DSH_REPO", help: "path to a dsh source checkout (wins over dshBin)" },
     ConfigKey { key: "dshBin", env: "DSHGO_DSH_BIN", help: "path to the dsh executable" },
-    ConfigKey { key: "webUrl", env: "DSHGO_WEB_URL", help: "origin of the DSH web UI, e.g. http://127.0.0.1:3080" },
+    ConfigKey { key: "webUrl", env: "DSHGO_WEB_URL", help: "origin of the DSH web UI, e.g. http://127.0.0.1:3080 or https://dsh.example.com" },
     ConfigKey { key: "backend", env: "DSHGO_BACKEND", help: "auto | web | headless" },
     ConfigKey { key: "workspaces", env: "DSHGO_WORKSPACES", help: "root folder for new workspaces (default ~/dsh-workspaces)" },
     ConfigKey { key: "python", env: "DSHGO_PYTHON", help: "python with playwright for `go-dsh capture`" },
